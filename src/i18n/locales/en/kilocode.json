@@ -64,7 +64,13 @@
 			"message": "This changeset would require {{chunkCount}} chunks (maximum: {{maxChunks}}). Please commit smaller changes or stage specific files.",
 			"ok": "OK"
 		},
-		"operationCancelled": "Operation cancelled by user"
+		"operationCancelled": "Operation cancelled by user",
+		"cancellable": {
+			"title": "Generating Commit Message",
+			"generating": "Generating commit message...",
+			"processingChunks": "Processing {{current}} of {{total}} chunks...",
+			"combining": "Combining chunk results..."
+		}
 	},
 	"ghost": {
 		"statusBar": {

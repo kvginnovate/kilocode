@@ -59,10 +59,10 @@ export class CommitMessageProvider {
 		await vscode.window.withProgress(
 			{
 				location: vscode.ProgressLocation.SourceControl,
-				title: t("kilocode:commitMessage.generating"),
-				cancellable: false,
+				title: t("kilocode:commitMessage.cancellable.title"),
+				cancellable: true,
 			},
-			async (progress) => {
+			async (progress, cancellationToken) => {
 				try {
 					this.gitService.configureRepositoryContext(commitContext?.rootUri)
 
@@ -100,7 +100,11 @@ export class CommitMessageProvider {
 						enableChunking: true,
 					})
 
-					const generatedMessage = await this.callAIForCommitMessageWithProgress(gitContext, progress)
+					const generatedMessage = await this.callAIForCommitMessageWithProgress(
+						gitContext,
+						progress,
+						cancellationToken,
+					)
 
 					// Store the current context and message for future reference
 					this.previousGitContext = Array.isArray(gitContext) ? gitContext.join("\n---\n") : gitContext
@@ -119,6 +123,7 @@ export class CommitMessageProvider {
 	private async callAIForCommitMessageWithProgress(
 		gitContext: string | string[],
 		progress: vscode.Progress<{ increment?: number; message?: string }>,
+		cancellationToken?: vscode.CancellationToken,
 	): Promise<string> {
 		let totalProgressUsed = 0
 		const maxProgress = 20 // We have 20% reserved for AI processing
@@ -138,14 +143,19 @@ export class CommitMessageProvider {
 		}, 100)
 
 		try {
+			// Check for cancellation before starting
+			if (cancellationToken?.isCancellationRequested) {
+				throw new Error(t("kilocode:commitMessage.operationCancelled"))
+			}
+
 			let message: string
 
 			if (Array.isArray(gitContext)) {
 				// Map-reduce workflow for chunked contexts
-				message = await this.processChunkedContext(gitContext, progress)
+				message = await this.processChunkedContext(gitContext, progress, cancellationToken)
 			} else {
 				// Single context processing
-				message = await this.callAIForCommitMessage(gitContext)
+				message = await this.callAIForCommitMessage(gitContext, cancellationToken)
 			}
 
 			// Now, animate the bar to 100% to make it look nicer :)
@@ -165,6 +175,7 @@ export class CommitMessageProvider {
 	private async processChunkedContext(
 		gitContextChunks: string[],
 		progress: vscode.Progress<{ increment?: number; message?: string }>,
+		cancellationToken?: vscode.CancellationToken,
 	): Promise<string> {
 		progress.report({ message: t("kilocode:commitMessage.analyzingChunks") })
 
@@ -192,13 +203,16 @@ ${chunkSummaries.join("\n\n")}
 ## Instructions
 Based on the above chunk analyses, generate a single, cohesive conventional commit message that best represents the overall changes. Focus on the most significant change while ensuring the message follows conventional commit format.`
 
-		return await this.callAIForCommitMessage(combinedContext)
+		return await this.callAIForCommitMessage(combinedContext, cancellationToken)
 	}
 
 	/**
 	 * Calls the provider to generate a commit message based on the git context.
 	 */
-	private async callAIForCommitMessage(gitContextString: string): Promise<string> {
+	private async callAIForCommitMessage(
+		gitContextString: string,
+		cancellationToken?: vscode.CancellationToken,
+	): Promise<string> {
 		const contextProxy = ContextProxy.instance
 		const apiConfiguration = contextProxy.getProviderSettings()
 		const commitMessageApiConfigId = contextProxy.getValue("commitMessageApiConfigId")
@@ -228,6 +242,11 @@ Based on the above chunk analyses, generate a single, cohesive conventional comm
 		}
 
 		const prompt = await this.buildCommitMessagePrompt(gitContextString, customSupportPrompts)
+
+		// Check for cancellation before making API call
+		if (cancellationToken?.isCancellationRequested) {
+			throw new Error(t("kilocode:commitMessage.operationCancelled"))
+		}
 
 		const response = await singleCompletionHandler(configToUse, prompt)
 

@@ -288,6 +288,81 @@ describe("CommitMessageProvider", () => {
 			const previousGitContext = (provider as any).previousGitContext
 			expect(previousGitContext).toBe(chunkedContext.join("\n---\n"))
 		})
+
+		it("should support cancellation during single context processing", async () => {
+			const singleContext = "## Git Context\n### Full Diff\n```diff\n+added line\n```"
+			mockGitServiceInstance.getCommitContext.mockResolvedValue(singleContext)
+
+			const mockCancellationToken = {
+				isCancellationRequested: true,
+				onCancellationRequested: vi.fn(),
+			}
+
+			const mockWithProgress = vi.fn().mockImplementation(async (options, callback) => {
+				return await callback(mockProgress, mockCancellationToken)
+			})
+			vi.mocked(vscode.window).withProgress = mockWithProgress
+
+			const mockShowErrorMessage = vi.fn()
+			vi.mocked(vscode.window).showErrorMessage = mockShowErrorMessage
+
+			await provider.generateCommitMessage()
+
+			expect(mockShowErrorMessage).toHaveBeenCalledWith(
+				expect.stringContaining("kilocode:commitMessage.generationFailed"),
+			)
+			expect(mockSingleCompletionHandler).not.toHaveBeenCalled()
+		})
+
+		it("should support cancellation during chunked processing", async () => {
+			const chunkedContext = [
+				"## Git Context\n### Chunk 1\n```diff\n+file1 changes\n```",
+				"## Git Context\n### Chunk 2\n```diff\n+file2 changes\n```",
+			]
+			mockGitServiceInstance.getCommitContext.mockResolvedValue(chunkedContext)
+
+			const mockCancellationToken = {
+				isCancellationRequested: true, // Set to true from the start
+				onCancellationRequested: vi.fn(),
+			}
+
+			const mockWithProgress = vi.fn().mockImplementation(async (options, callback) => {
+				return await callback(mockProgress, mockCancellationToken)
+			})
+			vi.mocked(vscode.window).withProgress = mockWithProgress
+
+			const mockShowErrorMessage = vi.fn()
+			vi.mocked(vscode.window).showErrorMessage = mockShowErrorMessage
+
+			await provider.generateCommitMessage()
+
+			expect(mockShowErrorMessage).toHaveBeenCalledWith(
+				expect.stringContaining("kilocode:commitMessage.generationFailed"),
+			)
+			expect(mockSingleCompletionHandler).not.toHaveBeenCalled() // No chunks processed due to early cancellation
+		})
+
+		it("should enable cancellable progress dialog", async () => {
+			const singleContext = "## Git Context\n### Full Diff\n```diff\n+added line\n```"
+			mockGitServiceInstance.getCommitContext.mockResolvedValue(singleContext)
+
+			const mockWithProgress = vi.fn().mockImplementation(async (options, callback) => {
+				expect(options.cancellable).toBe(true)
+				expect(options.title).toBe("kilocode:commitMessage.cancellable.title")
+				return await callback(mockProgress)
+			})
+			vi.mocked(vscode.window).withProgress = mockWithProgress
+
+			await provider.generateCommitMessage()
+
+			expect(mockWithProgress).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellable: true,
+					title: "kilocode:commitMessage.cancellable.title",
+				}),
+				expect.any(Function),
+			)
+		})
 	})
 
 	describe("processChunkedContext", () => {
