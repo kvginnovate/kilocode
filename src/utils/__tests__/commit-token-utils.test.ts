@@ -167,6 +167,7 @@ index 2345678..bcdefgh 100644
 			expect(result.wasChunked).toBe(false)
 			expect(result.chunks).toHaveLength(1)
 			expect(result.chunks[0]).toBe(singleFileDiff)
+			expect(result.chunkCount).toBe(1)
 		})
 
 		it("should not chunk small multi-file diff", async () => {
@@ -180,6 +181,7 @@ index 2345678..bcdefgh 100644
 			expect(result.wasChunked).toBe(false)
 			expect(result.chunks).toHaveLength(1)
 			expect(result.chunks[0]).toBe(multiFileDiff)
+			expect(result.chunkCount).toBe(1)
 		})
 
 		it("should chunk large multi-file diff", async () => {
@@ -199,6 +201,7 @@ index 2345678..bcdefgh 100644
 			expect(result.chunks).toHaveLength(2)
 			expect(result.chunks[0]).toContain("file1.ts")
 			expect(result.chunks[1]).toContain("file2.ts")
+			expect(result.chunkCount).toBe(2)
 		})
 
 		it("should handle empty diff", async () => {
@@ -209,6 +212,7 @@ index 2345678..bcdefgh 100644
 			expect(result.wasChunked).toBe(false)
 			expect(result.chunks).toHaveLength(1)
 			expect(result.chunks[0]).toBe("")
+			expect(result.chunkCount).toBe(1)
 		})
 
 		it("should use custom target chunk ratio", async () => {
@@ -225,6 +229,7 @@ index 2345678..bcdefgh 100644
 
 			expect(result.wasChunked).toBe(true)
 			expect(result.chunks).toHaveLength(2)
+			expect(result.chunkCount).toBe(2)
 		})
 
 		it("should handle malformed diff gracefully", async () => {
@@ -236,6 +241,89 @@ index 2345678..bcdefgh 100644
 			expect(result.wasChunked).toBe(false)
 			expect(result.chunks).toHaveLength(1)
 			expect(result.chunks[0]).toBe(malformedDiff)
+			expect(result.chunkCount).toBe(1)
+		})
+
+		it("should respect maxChunks limit and fall back to single chunk", async () => {
+			// Create a diff that would normally be chunked into many pieces
+			const largeDiff = Array.from(
+				{ length: 25 },
+				(_, i) =>
+					`diff --git a/file${i}.ts b/file${i}.ts
+index 1234567..abcdefg 100644
+--- a/file${i}.ts
++++ b/file${i}.ts
+@@ -1,3 +1,4 @@
+	function test${i}() {
++  console.log("test${i}");
+		 return "test${i}";
+	}`,
+			).join("\n")
+
+			// Mock token counts to force chunking - each file is large enough to need its own chunk
+			mockCountTokens
+				.mockResolvedValueOnce(2000000) // total tokens (very large)
+				.mockResolvedValue(85000) // each file tokens (larger than target chunk size of 80000)
+
+			mockApiHandler.getModel.mockReturnValue({
+				info: { contextWindow: 200000 },
+			})
+
+			const result = await chunkDiffByFiles(largeDiff, 0.4, { maxChunks: 10 })
+
+			expect(result.wasChunked).toBe(false)
+			expect(result.chunks).toHaveLength(1)
+			expect(result.chunks[0]).toBe(largeDiff)
+			expect(result.exceedsLimit).toBe(true)
+			expect(result.chunkCount).toBe(25) // Reports actual chunk count that would be needed
+		})
+
+		it("should use default maxChunks when not specified", async () => {
+			// Create a diff that would exceed default limit (20)
+			const largeDiff = Array.from(
+				{ length: 25 },
+				(_, i) =>
+					`diff --git a/file${i}.ts b/file${i}.ts
+index 1234567..abcdefg 100644
+--- a/file${i}.ts
++++ b/file${i}.ts
+@@ -1,3 +1,4 @@
+	function test${i}() {
++  console.log("test${i}");
+		 return "test${i}";
+	}`,
+			).join("\n")
+
+			mockCountTokens
+				.mockResolvedValueOnce(2000000) // total tokens (very large)
+				.mockResolvedValue(85000) // each file tokens (larger than target chunk size of 80000)
+
+			mockApiHandler.getModel.mockReturnValue({
+				info: { contextWindow: 200000 },
+			})
+
+			const result = await chunkDiffByFiles(largeDiff, 0.4) // No options, should use default maxChunks: 20
+
+			expect(result.exceedsLimit).toBe(true)
+			expect(result.chunkCount).toBe(25)
+		})
+
+		it("should allow chunking when within maxChunks limit", async () => {
+			mockCountTokens
+				.mockResolvedValueOnce(100000) // total tokens (large)
+				.mockResolvedValueOnce(50000) // file1 tokens
+				.mockResolvedValueOnce(45000) // file2 tokens
+
+			mockApiHandler.getModel.mockReturnValue({
+				info: { contextWindow: 200000 },
+			})
+
+			const result = await chunkDiffByFiles(multiFileDiff, 0.4, { maxChunks: 5 })
+
+			expect(result.wasChunked).toBe(true)
+			expect(result.chunks).toHaveLength(2)
+			expect(result.exceedsLimit).toBe(false)
+			expect(result.chunkCount).toBe(2)
 		})
 	})
 })

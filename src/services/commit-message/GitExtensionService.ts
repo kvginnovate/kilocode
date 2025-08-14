@@ -4,7 +4,8 @@ import * as path from "path"
 import { spawnSync } from "child_process"
 import { shouldExcludeLockFile } from "./exclusionUtils"
 import { RooIgnoreController } from "../../core/ignore/RooIgnoreController"
-import { exceedsContextThreshold, chunkDiffByFiles } from "../../utils/commit-token-utils"
+import { exceedsContextThreshold, chunkDiffByFiles, CHUNKING_LIMITS } from "../../utils/commit-token-utils"
+import { t } from "../../i18n"
 
 export interface GitChange {
 	filePath: string
@@ -221,7 +222,39 @@ export class GitExtensionService {
 				const changeType = staged ? "Staged" : "Unstaged"
 
 				if (enableChunking && diff && (await exceedsContextThreshold(diff))) {
-					const chunkResult = await chunkDiffByFiles(diff, chunkRatio)
+					const chunkResult = await chunkDiffByFiles(diff, chunkRatio, {
+						maxChunks: CHUNKING_LIMITS.MAX_CHUNKS,
+						warnThreshold: CHUNKING_LIMITS.WARN_THRESHOLD,
+					})
+
+					// Check if chunking would exceed limits
+					if (chunkResult.exceedsLimit) {
+						const proceed = await vscode.window.showErrorMessage(
+							t("kilocode:commitMessage.tooManyChunks.message", {
+								chunkCount: chunkResult.chunkCount,
+								maxChunks: CHUNKING_LIMITS.MAX_CHUNKS,
+							}),
+							{ modal: true },
+							t("kilocode:commitMessage.tooManyChunks.ok"),
+						)
+						throw new Error(t("kilocode:commitMessage.operationCancelled"))
+					}
+
+					// Check if we should warn the user about many chunks
+					if (chunkResult.chunkCount >= CHUNKING_LIMITS.WARN_THRESHOLD) {
+						const proceed = await vscode.window.showWarningMessage(
+							t("kilocode:commitMessage.largeChangesetWarning.message", {
+								chunkCount: chunkResult.chunkCount,
+							}),
+							{ modal: true },
+							t("kilocode:commitMessage.largeChangesetWarning.continue"),
+							t("kilocode:commitMessage.largeChangesetWarning.cancel"),
+						)
+
+						if (proceed !== t("kilocode:commitMessage.largeChangesetWarning.continue")) {
+							throw new Error(t("kilocode:commitMessage.operationCancelled"))
+						}
+					}
 
 					if (chunkResult.wasChunked) {
 						const chunkedContexts: string[] = []

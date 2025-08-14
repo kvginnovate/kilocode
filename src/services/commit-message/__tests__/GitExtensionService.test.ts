@@ -5,7 +5,7 @@ import * as commitTokenUtils from "../../../utils/commit-token-utils"
 
 // Mock dependencies
 vi.mock("../../../utils/commit-token-utils")
-vi.mock("../../core/ignore/RooIgnoreController")
+vi.mock("../../../core/ignore/RooIgnoreController")
 
 const mockExceedsContextThreshold = vi.mocked(commitTokenUtils.exceedsContextThreshold)
 const mockChunkDiffByFiles = vi.mocked(commitTokenUtils.chunkDiffByFiles)
@@ -91,21 +91,22 @@ index 1234567..abcdefg 100644
 --- a/file1.ts
 +++ b/file1.ts
 @@ -1,3 +1,4 @@
- function hello() {
+	function hello() {
 +  console.log("Hello");
-   return "world";
- }`,
+			return "world";
+	}`,
 					`diff --git a/file2.ts b/file2.ts
 index 2345678..bcdefgh 100644
 --- a/file2.ts
 +++ b/file2.ts
 @@ -1,3 +1,4 @@
- function goodbye() {
+	function goodbye() {
 +  console.log("Goodbye");
-   return "farewell";
- }`,
+			return "farewell";
+	}`,
 				],
 				wasChunked: true,
+				chunkCount: 2,
 			})
 
 			const options: GitProgressOptions = {
@@ -123,7 +124,10 @@ index 2345678..bcdefgh 100644
 			expect(chunks[0]).toContain("### Full Diff of Staged Changes (Chunk)")
 			expect(chunks[0]).toContain("file1.ts")
 			expect(chunks[1]).toContain("file2.ts")
-			expect(mockChunkDiffByFiles).toHaveBeenCalledWith(mockDiff, 0.4)
+			expect(mockChunkDiffByFiles).toHaveBeenCalledWith(mockDiff, 0.4, {
+				maxChunks: 20,
+				warnThreshold: 10,
+			})
 		})
 
 		it("should handle chunking with default parameters", async () => {
@@ -131,6 +135,7 @@ index 2345678..bcdefgh 100644
 			mockChunkDiffByFiles.mockResolvedValue({
 				chunks: ["chunk1", "chunk2"],
 				wasChunked: true,
+				chunkCount: 2,
 			})
 
 			const options: GitProgressOptions = {
@@ -142,7 +147,10 @@ index 2345678..bcdefgh 100644
 			const result = await gitService.getCommitContext(mockChanges, options)
 
 			expect(Array.isArray(result)).toBe(true)
-			expect(mockChunkDiffByFiles).toHaveBeenCalledWith(mockDiff, 0.4)
+			expect(mockChunkDiffByFiles).toHaveBeenCalledWith(mockDiff, 0.4, {
+				maxChunks: 20,
+				warnThreshold: 10,
+			})
 		})
 
 		it("should handle errors gracefully", async () => {
@@ -164,6 +172,7 @@ index 2345678..bcdefgh 100644
 			mockChunkDiffByFiles.mockResolvedValue({
 				chunks: ["chunk1", "chunk2"],
 				wasChunked: true,
+				chunkCount: 2,
 			})
 
 			const options: GitProgressOptions = {

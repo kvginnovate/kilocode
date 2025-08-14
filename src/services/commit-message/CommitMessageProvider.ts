@@ -125,8 +125,6 @@ export class CommitMessageProvider {
 		const maxIncrement = 1.0 // Start with bigger increments
 		const minIncrement = 0.05 // Minimum increment to keep progress moving
 
-		// Use exponential decay: start with larger increments, decrease as we approach the limit
-		// Formula: increment = remainingProgress^2 * maxIncrement + minIncrement
 		const progressInterval = setInterval(() => {
 			const remainingProgress = (maxProgress - totalProgressUsed) / maxProgress // percentage (0 to 1)
 
@@ -173,6 +171,12 @@ export class CommitMessageProvider {
 		const chunkSummaries: string[] = []
 		for (let i = 0; i < gitContextChunks.length; i++) {
 			const chunk = gitContextChunks[i]
+			progress.report({
+				message: t("kilocode:commitMessage.processingChunk", {
+					current: i + 1,
+					total: gitContextChunks.length,
+				}),
+			})
 			const chunkMessage = await this.callAIForCommitMessage(chunk)
 			chunkSummaries.push(`Chunk ${i + 1}: ${chunkMessage}`)
 		}
@@ -187,9 +191,6 @@ ${chunkSummaries.join("\n\n")}
 
 ## Instructions
 Based on the above chunk analyses, generate a single, cohesive conventional commit message that best represents the overall changes. Focus on the most significant change while ensuring the message follows conventional commit format.`
-
-		// 🚀 Log the combined context for debugging
-		console.log("🚀 Combined Context from Multiple Chunks:", combinedContext)
 
 		return await this.callAIForCommitMessage(combinedContext)
 	}
@@ -228,13 +229,7 @@ Based on the above chunk analyses, generate a single, cohesive conventional comm
 
 		const prompt = await this.buildCommitMessagePrompt(gitContextString, customSupportPrompts)
 
-		// 🚀 Log the commit message prompt for debugging
-		console.log("🚀 Commit Message Prompt:", prompt)
-
 		const response = await singleCompletionHandler(configToUse, prompt)
-
-		// 🚀 Log the AI response for debugging
-		console.log("🚀 Commit Message AI Response:", response)
 
 		return this.extractCommitMessage(response)
 	}

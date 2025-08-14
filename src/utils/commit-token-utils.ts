@@ -3,6 +3,24 @@ import { countTokens } from "./countTokens"
 import { buildApiHandler } from "../api"
 import { ContextProxy } from "../core/config/ContextProxy"
 
+export interface ChunkingOptions {
+	maxChunks?: number
+	warnThreshold?: number
+}
+
+export interface ChunkResult {
+	chunks: string[]
+	wasChunked: boolean
+	exceedsLimit?: boolean
+	chunkCount: number
+}
+
+export const CHUNKING_LIMITS = {
+	MAX_CHUNKS: 20,
+	WARN_THRESHOLD: 10,
+	CHUNK_RATIO: 0.4,
+} as const
+
 /**
  * Estimates token count for text content
  */
@@ -45,21 +63,23 @@ export async function exceedsContextThreshold(text: string, threshold: number = 
  */
 export async function chunkDiffByFiles(
 	diffText: string,
-	targetChunkRatio: number = 0.4,
-): Promise<{ chunks: string[]; wasChunked: boolean }> {
+	targetChunkRatio: number = CHUNKING_LIMITS.CHUNK_RATIO,
+	options: ChunkingOptions = {},
+): Promise<ChunkResult> {
+	const { maxChunks = CHUNKING_LIMITS.MAX_CHUNKS } = options
 	const contextWindow = getContextWindow()
 	const targetChunkSize = Math.floor(contextWindow * targetChunkRatio)
 
 	const totalTokens = await estimateTokenCount(diffText)
 	if (totalTokens <= targetChunkSize) {
-		return { chunks: [diffText], wasChunked: false }
+		return { chunks: [diffText], wasChunked: false, chunkCount: 1, exceedsLimit: false }
 	}
 
 	const fileChunks: string[] = []
 	const fileDiffs = diffText.split(/^diff --git /m).filter((chunk) => chunk.trim())
 
 	if (fileDiffs.length <= 1) {
-		return { chunks: [diffText], wasChunked: false }
+		return { chunks: [diffText], wasChunked: false, chunkCount: 1, exceedsLimit: false }
 	}
 
 	let currentChunk = ""
@@ -83,8 +103,25 @@ export async function chunkDiffByFiles(
 		fileChunks.push(currentChunk.trim())
 	}
 
+	// Calculate what the final chunk count would be
+	const potentialChunkCount = fileChunks.length > 1 ? fileChunks.length : 1
+
+	// Check if we exceed the maximum allowed chunks
+	if (potentialChunkCount > maxChunks) {
+		return {
+			chunks: [diffText], // Fall back to single chunk
+			wasChunked: false,
+			exceedsLimit: true,
+			chunkCount: potentialChunkCount,
+		}
+	}
+
+	const finalChunks = fileChunks.length > 1 ? fileChunks : [diffText]
+
 	return {
-		chunks: fileChunks.length > 1 ? fileChunks : [diffText],
+		chunks: finalChunks,
 		wasChunked: fileChunks.length > 1,
+		chunkCount: potentialChunkCount,
+		exceedsLimit: false,
 	}
 }
