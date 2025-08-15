@@ -261,7 +261,6 @@ describe("CommitMessageProvider", () => {
 
 			await provider.generateCommitMessage()
 
-			// Access private properties for testing
 			const previousGitContext = (provider as any).previousGitContext
 			const previousCommitMessage = (provider as any).previousCommitMessage
 

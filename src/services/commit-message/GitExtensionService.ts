@@ -207,9 +207,6 @@ export class GitExtensionService {
 		return this.spawnGitWithArgs(["log", "--oneline", `-${count}`])
 	}
 
-	/**
-	 * Gets all context needed for commit message generation
-	 */
 	public async getCommitContext(_changes: GitChange[], options: GitProgressOptions): Promise<string | string[]> {
 		const { staged, enableChunking = true, chunkRatio = 0.4 } = options
 		try {
@@ -227,7 +224,6 @@ export class GitExtensionService {
 						warnThreshold: CHUNKING_LIMITS.WARN_THRESHOLD,
 					})
 
-					// Check if chunking would exceed limits
 					if (chunkResult.exceedsLimit) {
 						const proceed = await vscode.window.showErrorMessage(
 							t("kilocode:commitMessage.tooManyChunks.message", {
@@ -240,7 +236,6 @@ export class GitExtensionService {
 						throw new Error(t("kilocode:commitMessage.operationCancelled"))
 					}
 
-					// Check if we should warn the user about many chunks
 					if (chunkResult.chunkCount >= CHUNKING_LIMITS.WARN_THRESHOLD) {
 						const proceed = await vscode.window.showWarningMessage(
 							t("kilocode:commitMessage.largeChangesetWarning.message", {

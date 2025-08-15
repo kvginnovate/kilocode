@@ -40,10 +40,8 @@ index 2345678..bcdefgh 100644
 		vi.clearAllMocks()
 		gitService = new GitExtensionService()
 
-		// Mock the private getDiffForChanges method
 		vi.spyOn(gitService as any, "getDiffForChanges").mockResolvedValue(mockDiff)
 
-		// Mock other private methods
 		vi.spyOn(gitService as any, "getSummary").mockReturnValue(
 			" file1.ts | 10 ++++++++++\n file2.ts | 5 +++++\n 2 files changed, 15 insertions(+)",
 		)

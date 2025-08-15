@@ -157,7 +157,7 @@ index 2345678..bcdefgh 100644
  }`
 
 		it("should not chunk small single file diff", async () => {
-			mockCountTokens.mockResolvedValue(1000) // Small size
+			mockCountTokens.mockResolvedValue(1000)
 			mockApiHandler.getModel.mockReturnValue({
 				info: { contextWindow: 200000 },
 			})
@@ -171,7 +171,7 @@ index 2345678..bcdefgh 100644
 		})
 
 		it("should not chunk small multi-file diff", async () => {
-			mockCountTokens.mockResolvedValue(5000) // Small total size
+			mockCountTokens.mockResolvedValue(5000)
 			mockApiHandler.getModel.mockReturnValue({
 				info: { contextWindow: 200000 },
 			})
@@ -185,17 +185,13 @@ index 2345678..bcdefgh 100644
 		})
 
 		it("should chunk large multi-file diff", async () => {
-			// Mock token counts: total large, individual files that would exceed chunk size when combined
-			mockCountTokens
-				.mockResolvedValueOnce(100000) // total tokens (large, exceeds 80000 target)
-				.mockResolvedValueOnce(50000) // file1 tokens (fits in chunk)
-				.mockResolvedValueOnce(45000) // file2 tokens (would exceed 80000 when combined with file1)
+			mockCountTokens.mockResolvedValueOnce(100000).mockResolvedValueOnce(50000).mockResolvedValueOnce(45000)
 
 			mockApiHandler.getModel.mockReturnValue({
 				info: { contextWindow: 200000 },
 			})
 
-			const result = await chunkDiffByFiles(multiFileDiff, 0.4) // 80000 tokens max per chunk
+			const result = await chunkDiffByFiles(multiFileDiff, 0.4)
 
 			expect(result.wasChunked).toBe(true)
 			expect(result.chunks).toHaveLength(2)

@@ -21,9 +21,6 @@ export const CHUNKING_LIMITS = {
 	CHUNK_RATIO: 0.4,
 } as const
 
-/**
- * Estimates token count for text content
- */
 export async function estimateTokenCount(text: string): Promise<number> {
 	if (!text || text.trim().length === 0) {
 		return 0
@@ -33,9 +30,6 @@ export async function estimateTokenCount(text: string): Promise<number> {
 	return await countTokens(contentBlocks, { useWorker: false })
 }
 
-/**
- * Gets the current model's context window size
- */
 export function getContextWindow(): number {
 	try {
 		const contextProxy = ContextProxy.instance
@@ -47,9 +41,6 @@ export function getContextWindow(): number {
 	}
 }
 
-/**
- * Checks if text exceeds the context window threshold
- */
 export async function exceedsContextThreshold(text: string, threshold: number = 0.95): Promise<boolean> {
 	const tokenCount = await estimateTokenCount(text)
 	const contextWindow = getContextWindow()
@@ -58,9 +49,6 @@ export async function exceedsContextThreshold(text: string, threshold: number = 
 	return tokenCount > maxTokensAllowed
 }
 
-/**
- * Splits a git diff by files, respecting token limits
- */
 export async function chunkDiffByFiles(
 	diffText: string,
 	targetChunkRatio: number = CHUNKING_LIMITS.CHUNK_RATIO,
@@ -103,13 +91,11 @@ export async function chunkDiffByFiles(
 		fileChunks.push(currentChunk.trim())
 	}
 
-	// Calculate what the final chunk count would be
 	const potentialChunkCount = fileChunks.length > 1 ? fileChunks.length : 1
 
-	// Check if we exceed the maximum allowed chunks
 	if (potentialChunkCount > maxChunks) {
 		return {
-			chunks: [diffText], // Fall back to single chunk
+			chunks: [diffText],
 			wasChunked: false,
 			exceedsLimit: true,
 			chunkCount: potentialChunkCount,
