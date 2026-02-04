@@ -53,4 +53,5 @@ logs
 .direnv
 
 # Exclude Conport Directory (MCP server)
-context_portal/
+context_portal/shooting-balloon-game/build/
+shooting-balloon-game/.gradle/
